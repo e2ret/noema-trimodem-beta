@@ -38,6 +38,6 @@ pio run -e heltec_v3 -t upload
 - **NomadNet / RNS** клиент и браузер страниц `.mu`
 - История сообщений в **SQLite** с экспортом в CSV
 - Настройка частот и радиопараметров слотов из веб-интерфейса без перепрошивки
-- Поддержка хештег-каналов MeshCore (`#ping`, `#belgorod` и т.д.) и кастомных PSK Meshtastic
+- Поддержка хештег-каналов MeshCore (`#ping`, `#ru`, `#test` и т.д.) и кастомных PSK Meshtastic
 - Переключаемый мост **Meshtastic ↔ MeshCore**
 - RU / EN интерфейс
