@@ -1,5 +1,8 @@
 # NOEMA TriModem (Beta для тестирования)
 
+<img width="800" alt="NOEMA TriModem" src="https://github.com/user-attachments/assets/b12367ec-ef89-496b-b532-de405b48ddaf" />
+
+
 > **Статус:** Beta-версия для тестирования.
 > Один модем **Heltec WiFi LoRa 32 V3 (SX1262)** одновременно работает с тремя сетями LoRa через time-division + CAD preamble lock:
 > - **Reticulum / LXMF** (KISS TCP `127.0.0.1:7634`)
