@@ -581,14 +581,14 @@ document.addEventListener('click', e => {
   if (val) copyTxt(val);
   const rnsHash = el.getAttribute('data-rns');
   if (rnsHash && /^[0-9a-f]{32}$/i.test(rnsHash)) {
-    $('inpRnsTo').value = rnsHash;
-    $('selDest').value = 'RNS';
-    $('selDest').onchange();
+    $('rnsTo').value = rnsHash;
+    $('txDest').value = 'RNS';
+    $('txDest').onchange();
   } else {
     const net = el.getAttribute('data-net');
     if (net === 'MT' || net === 'MC' || net === 'RNS') {
-      $('selDest').value = net;
-      $('selDest').onchange();
+      $('txDest').value = net;
+      $('txDest').onchange();
     }
   }
 });
@@ -664,9 +664,11 @@ function switchTab(t) {
   if (t === 'chat') {
     $('tab-chat').append($('chatCard'));
     $('btnExpandChat').textContent = '⤡';
+    requestAnimationFrame(() => { const f = $('chatFeed'); if (f) f.scrollTop = f.scrollHeight; });
   } else if (t === 'dashboard') {
     $('tab-dashboard').querySelector('.grid2').prepend($('chatCard'));
     $('btnExpandChat').textContent = '⤢';
+    requestAnimationFrame(() => { const f = $('chatFeed'); if (f) f.scrollTop = f.scrollHeight; });
   }
   if (t === 'history') loadHistory();
 }
@@ -1039,8 +1041,8 @@ $('btnRefreshHist').onclick = loadHistory;
 $('chatFilter').onchange = () => {
   const cf = $('chatFilter').value;
   if (cf === 'MT' || cf === 'MC' || cf === 'RNS') {
-    $('selDest').value = cf;
-    $('selDest').onchange();
+    $('txDest').value = cf;
+    $('txDest').onchange();
   }
   if (lastState) render(lastState);
 };
