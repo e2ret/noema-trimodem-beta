@@ -104,8 +104,19 @@
   .bubble.mc{border-left-color:var(--purple)}
   .bubble.rns{border-left-color:var(--teal)}
   .bubble.tx{margin-left:auto; border-left:none; border-right:3px solid var(--amber); border-radius:9px 4px 4px 9px; background:rgba(251,191,36,.06)}
-  .bubble .meta{display:flex; gap:8px; flex-wrap:wrap; font-size:10.5px; color:var(--muted); font-family:var(--mono); margin-bottom:2px}
+  .bubble .meta{display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:10.5px; color:var(--muted); font-family:var(--mono); margin-bottom:2px; user-select:none; -webkit-user-select:none}
   .bubble .meta b{color:var(--text)}
+  .bubble .meta b.cp{cursor:pointer; border-radius:4px; padding:0 4px; margin:0 -4px}
+  .bubble .meta b.cp:hover{background:rgba(56,189,248,.14); text-decoration:underline}
+  .bubble .msg-body{user-select:text; -webkit-user-select:text}
+  .cp-btn{opacity:0; cursor:pointer; font-size:11px; color:var(--muted); padding:0 4px; border-radius:4px; margin-left:auto; transition:opacity .12s}
+  .bubble:hover .cp-btn{opacity:1}
+  .cp-btn:hover{color:var(--teal); background:rgba(56,189,248,.14)}
+  .cp-cell{cursor:pointer; border-radius:4px}
+  .cp-cell:hover{color:var(--teal); text-decoration:underline}
+  .coord-link{cursor:pointer; color:var(--teal); text-decoration:underline dotted}
+  .coord-link:hover{color:#7dd3fc}
+  .toast-cp{position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#0f172a; border:1px solid var(--teal); color:var(--text); padding:6px 14px; border-radius:8px; font:600 12px/1.2 var(--mono); z-index:9999; pointer-events:none; box-shadow:0 8px 24px rgba(0,0,0,.45)}
   .bubble.mt .meta b{color:var(--green)}
   .bubble.mc .meta b{color:var(--purple)}
   .bubble.tx .meta b{color:var(--amber)}
@@ -519,6 +530,49 @@ let lang = localStorage.getItem('trimodemLang') || 'ru';
 let soundOn = localStorage.getItem('trimodemSound') === 'on';
 let audioCtx = null, lastRxTotal = null;
 let lastState = null, pendingTicket = null;
+let lastChatKey = '', lastAirKey = '', lastRelayKey = '';
+let _toastTimer = null;
+
+function copyTxt(txt) {
+  if (!txt) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).catch(() => {});
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+  let t = document.getElementById('toastCp');
+  if (!t) { t = document.createElement('div'); t.id = 'toastCp'; t.className = 'toast-cp'; document.body.appendChild(t); }
+  t.textContent = (lang === 'en' ? '✓ Copied: ' : '✓ Скопировано: ') + (txt.length > 42 ? txt.slice(0, 42) + '…' : txt);
+  t.style.display = 'block';
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { t.style.display = 'none'; }, 1500);
+}
+
+function hasSelectionIn(el) {
+  const sel = window.getSelection();
+  return Boolean(sel && !sel.isCollapsed && sel.rangeCount && el && el.contains(sel.anchorNode));
+}
+
+function fmtBody(body) {
+  return esc(body).replace(/(-?\d{1,3}\.\d{4,},\s*-?\d{1,3}\.\d{4,})/g, '<span class="coord-link" data-copy="$1">$1</span>');
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-copy]');
+  if (!el) return;
+  const val = el.getAttribute('data-copy');
+  if (val) copyTxt(val);
+  const rnsHash = el.getAttribute('data-rns');
+  if (rnsHash && /^[0-9a-f]{32}$/i.test(rnsHash)) {
+    $('inpRnsTo').value = rnsHash;
+    $('selDest').value = 'RNS';
+    $('selDest').onchange();
+  }
+});
 
 function applyFont(sz) {
   document.documentElement.style.setProperty('--ui-size', (sz || '13') + 'px');
@@ -881,39 +935,58 @@ function render(s) {
   const cf = $('chatFilter').value;
   const chatRows = (s.chat || []).filter(m => !cf || m.proto === cf);
   const feed = $('chatFeed');
-  const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 45;
-  feed.innerHTML = chatRows.length
-    ? chatRows.map(m => {
-        const cls = `${m.proto.toLowerCase()} ${m.dir === 'TX' ? 'tx' : ''}`;
-        const rf = m.rssi !== null && m.rssi !== undefined ? `RSSI ${m.rssi} / SNR ${m.snr}` : esc(m.dir || 'RX');
-        return `<div class="bubble ${cls}"><div class="meta"><b>${esc(m.proto)} · ${esc(m.from)}</b><span>${esc(m.ts)}</span><span>${rf}</span></div><div>${esc(m.body)}</div></div>`;
-      }).join('')
-    : `<div class="muted" style="padding:12px">${dict.empty_chat}</div>`;
-  if (atBottom) feed.scrollTop = feed.scrollHeight;
+  const chatKey = cf + '|' + chatRows.length + '|' + (chatRows.at(-1)?.ts || '') + '|' + (chatRows.at(-1)?.body || '');
+  if (chatKey !== lastChatKey && !hasSelectionIn(feed)) {
+    lastChatKey = chatKey;
+    const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 45;
+    feed.innerHTML = chatRows.length
+      ? chatRows.map(m => {
+          const cls = `${m.proto.toLowerCase()} ${m.dir === 'TX' ? 'tx' : ''}`;
+          const rf = m.rssi !== null && m.rssi !== undefined ? `RSSI ${m.rssi} / SNR ${m.snr}` : esc(m.dir || 'RX');
+          const rnsAttr = m.proto === 'RNS' && /^[0-9a-f]{32}$/i.test(m.from || '') ? ` data-rns="${esc(m.from)}"` : '';
+          return `<div class="bubble ${cls}"><div class="meta"><b class="cp" data-copy="${esc(m.from)}"${rnsAttr} title="Click to copy">${esc(m.proto)} · ${esc(m.from)}</b><span>${esc(m.ts)}</span><span>${rf}</span><span class="cp-btn" data-copy="${esc(m.body)}" title="Copy message">⧉</span></div><div class="msg-body">${fmtBody(m.body)}</div></div>`;
+        }).join('')
+      : `<div class="muted" style="padding:12px">${dict.empty_chat}</div>`;
+    if (atBottom) feed.scrollTop = feed.scrollHeight;
+  }
 
   $('receiptsBox').innerHTML = (s.receipts || []).slice(0, 5).map(r => {
     const st = Object.entries(r.result).map(([k, v]) => `${k}:${v}`).join(' ');
     return `<div class="rcpt"><span>${esc(r.time)} · ${esc(r.ref)} · ${esc(r.text.slice(0, 32))}</span><span>${esc(st)}</span></div>`;
   }).join('');
 
-  $('airFeed').innerHTML = (s.air || []).length
-    ? s.air.map(a => `<div class="air-row"><div><b>${esc(a.ts)}</b> · ${esc(a.proto)} (${esc(a.freq)}) · ${a.len}B · RSSI ${a.rssi} / SNR ${a.snr}</div><div class="hex">${esc(a.hex)}</div></div>`).join('')
-    : `<div class="muted" style="padding:12px">${dict.empty_air}</div>`;
+  const airEl = $('airFeed');
+  const airRows = s.air || [];
+  const airKey = airRows.length + '|' + (airRows[0]?.ts || '') + '|' + (airRows[0]?.hex || '');
+  if (airKey !== lastAirKey && !hasSelectionIn(airEl)) {
+    lastAirKey = airKey;
+    airEl.innerHTML = airRows.length
+      ? airRows.map(a => `<div class="air-row"><div><b>${esc(a.ts)}</b> · ${esc(a.proto)} (${esc(a.freq)}) · ${a.len}B · RSSI ${a.rssi} / SNR ${a.snr}</div><div class="hex cp-cell" data-copy="${esc(a.hex)}">${esc(a.hex)}</div></div>`).join('')
+      : `<div class="muted" style="padding:12px">${dict.empty_air}</div>`;
+  }
 
-  $('relayFeed').innerHTML = (s.relay || []).length
-    ? s.relay.map(r => `<div class="air-row"><b>${esc(r.ts)}</b> [${esc(r.kind)}] ${esc(r.text)}</div>`).join('')
-    : `<div class="muted" style="padding:12px">—</div>`;
+  const relEl = $('relayFeed');
+  const relRows = s.relay || [];
+  const relKey = relRows.length + '|' + (relRows[0]?.ts || '') + '|' + (relRows[0]?.text || '');
+  if (relKey !== lastRelayKey && !hasSelectionIn(relEl)) {
+    lastRelayKey = relKey;
+    relEl.innerHTML = relRows.length
+      ? relRows.map(r => `<div class="air-row"><b>${esc(r.ts)}</b> [${esc(r.kind)}] ${esc(r.text)}</div>`).join('')
+      : `<div class="muted" style="padding:12px">—</div>`;
+  }
 
   const q = ($('nodeSearch').value || '').toLowerCase();
   const nRows = (s.nodes || []).filter(n => !q || (n.name + ' ' + n.id + ' ' + n.net).toLowerCase().includes(q));
-  $('nodesBody').innerHTML = nRows.map(n => {
+  const nb = $('nodesBody');
+  if (!hasSelectionIn(nb)) nb.innerHTML = nRows.map(n => {
+    const coords = n.lat !== null ? `${n.lat}, ${n.lon}` : '';
     const info = [
-      n.lat !== null ? `📍 ${n.lat}, ${n.lon}` : '',
+      coords ? `<span class="coord-link" data-copy="${esc(coords)}">📍 ${esc(coords)}</span>` : '',
       n.battery !== null ? `🔋 ${n.battery}%` : '',
       n.voltage !== null ? `${n.voltage}V` : ''
     ].filter(Boolean).join(' · ') || '—';
     const rf = n.rssi !== null ? `${n.rssi} dBm / ${n.snr} dB` : '—';
-    return `<tr><td class="mono">${esc(n.net)}</td><td class="mono"><b>${esc(n.name)}</b> <span class="muted">${esc(n.short ? '['+n.short+']' : '')} ${n.name !== n.id ? esc(n.id) : ''}</span></td><td class="mono">${esc(info)}</td><td class="mono">${rf}</td><td class="mono">${n.count}</td><td class="mono">${esc(n.last)} (${n.age}s)</td></tr>`;
+    return `<tr><td class="mono">${esc(n.net)}</td><td class="mono"><b class="cp-cell" data-copy="${esc(n.id)}">${esc(n.name)}</b> <span class="muted cp-cell" data-copy="${esc(n.id)}">${esc(n.short ? '['+n.short+']' : '')} ${n.name !== n.id ? esc(n.id) : ''}</span></td><td class="mono">${info}</td><td class="mono">${rf}</td><td class="mono">${n.count}</td><td class="mono">${esc(n.last)} (${n.age}s)</td></tr>`;
   }).join('');
 
   $('nomadPages').innerHTML = (s.nomadnet_pages || []).length
