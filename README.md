@@ -2,9 +2,11 @@
 
 > **Статус:** Beta-версия для тестирования.
 > Один модем **Heltec WiFi LoRa 32 V3 (SX1262)** одновременно работает с тремя сетями LoRa через time-division + CAD preamble lock:
-> - **Reticulum / LXMF** (`867.500 MHz`, `SF8 / BW125 / CR5`, sync `0x12`, KISS TCP `127.0.0.1:7634`)
-> - **Meshtastic** (`869.075 MHz`, `SF11 / BW250 / CR5`, sync `0x2B`, LongFast / custom PSK)
-> - **MeshCore** (`868.825 MHz`, `SF11 / BW250 / CR5`, sync `0x12`, `#public` + хештег-каналы `#...`)
+> - **Reticulum / LXMF** (KISS TCP `127.0.0.1:7634`)
+> - **Meshtastic** (LongFast / custom PSK)
+> - **MeshCore** (`#public` + хештег-каналы `#...`)
+>
+> Частоты и радиопараметры (SF/BW/CR/TX) для каждого слота задаются в веб-интерфейсе на вкладке **Настройки** без перепрошивки.
 
 ## Быстрая установка (Armbian / Orange Pi / Raspberry Pi / Debian)
 
