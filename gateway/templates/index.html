@@ -120,6 +120,19 @@
   .bubble.mt .meta b{color:var(--green)}
   .bubble.mc .meta b{color:var(--purple)}
   .bubble.tx .meta b{color:var(--amber)}
+  .net-tag{display:inline-block; padding:2px 7px; border-radius:5px; font:700 10.5px/1.2 var(--mono); letter-spacing:.03em; border:1px solid transparent}
+  .net-tag.rns{color:var(--teal); background:rgba(56,189,248,.12); border-color:rgba(56,189,248,.35)}
+  .net-tag.mt{color:var(--green); background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.35)}
+  .net-tag.mc{color:var(--purple); background:rgba(167,139,250,.12); border-color:rgba(167,139,250,.35)}
+  tr.net-rns td:first-child{border-left:3px solid var(--teal)}
+  tr.net-mt td:first-child{border-left:3px solid var(--green)}
+  tr.net-mc td:first-child{border-left:3px solid var(--purple)}
+  tr.net-rns .cp-cell:first-child{color:var(--teal)}
+  tr.net-mt .cp-cell:first-child{color:var(--green)}
+  tr.net-mc .cp-cell:first-child{color:var(--purple)}
+  .air-row.net-rns{border-left:3px solid var(--teal)}
+  .air-row.net-mt{border-left:3px solid var(--green)}
+  .air-row.net-mc{border-left:3px solid var(--purple)}
 
   .compose{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:8px; border-top:1px solid rgba(56,189,248,.14)}
   .compose input{flex:1; min-width:160px}
@@ -961,7 +974,11 @@ function render(s) {
   if (airKey !== lastAirKey && !hasSelectionIn(airEl)) {
     lastAirKey = airKey;
     airEl.innerHTML = airRows.length
-      ? airRows.map(a => `<div class="air-row"><div><b>${esc(a.ts)}</b> · ${esc(a.proto)} (${esc(a.freq)}) · ${a.len}B · RSSI ${a.rssi} / SNR ${a.snr}</div><div class="hex cp-cell" data-copy="${esc(a.hex)}">${esc(a.hex)}</div></div>`).join('')
+      ? airRows.map(a => {
+          const nc = (a.proto || '').toLowerCase().includes('meshcore') || a.proto === 'MC' ? 'mc'
+            : (a.proto || '').toLowerCase().includes('meshtastic') || a.proto === 'MT' ? 'mt' : 'rns';
+          return `<div class="air-row net-${nc}"><div><b>${esc(a.ts)}</b> · <span class="net-tag ${nc}">${esc(a.proto)}</span> (${esc(a.freq)}) · ${a.len}B · RSSI ${a.rssi} / SNR ${a.snr}</div><div class="hex cp-cell" data-copy="${esc(a.hex)}">${esc(a.hex)}</div></div>`;
+        }).join('')
       : `<div class="muted" style="padding:12px">${dict.empty_air}</div>`;
   }
 
@@ -979,6 +996,7 @@ function render(s) {
   const nRows = (s.nodes || []).filter(n => !q || (n.name + ' ' + n.id + ' ' + n.net).toLowerCase().includes(q));
   const nb = $('nodesBody');
   if (!hasSelectionIn(nb)) nb.innerHTML = nRows.map(n => {
+    const nc = (n.net || '').toLowerCase() === 'mt' ? 'mt' : (n.net || '').toLowerCase() === 'mc' ? 'mc' : 'rns';
     const coords = n.lat !== null ? `${n.lat}, ${n.lon}` : '';
     const info = [
       coords ? `<span class="coord-link" data-copy="${esc(coords)}">📍 ${esc(coords)}</span>` : '',
@@ -986,7 +1004,7 @@ function render(s) {
       n.voltage !== null ? `${n.voltage}V` : ''
     ].filter(Boolean).join(' · ') || '—';
     const rf = n.rssi !== null ? `${n.rssi} dBm / ${n.snr} dB` : '—';
-    return `<tr><td class="mono">${esc(n.net)}</td><td class="mono"><b class="cp-cell" data-copy="${esc(n.id)}">${esc(n.name)}</b> <span class="muted cp-cell" data-copy="${esc(n.id)}">${esc(n.short ? '['+n.short+']' : '')} ${n.name !== n.id ? esc(n.id) : ''}</span></td><td class="mono">${info}</td><td class="mono">${rf}</td><td class="mono">${n.count}</td><td class="mono">${esc(n.last)} (${n.age}s)</td></tr>`;
+    return `<tr class="net-${nc}"><td class="mono"><span class="net-tag ${nc}">${esc(n.net)}</span></td><td class="mono"><b class="cp-cell" data-copy="${esc(n.id)}">${esc(n.name)}</b> <span class="muted cp-cell" data-copy="${esc(n.id)}">${esc(n.short ? '['+n.short+']' : '')} ${n.name !== n.id ? esc(n.id) : ''}</span></td><td class="mono">${info}</td><td class="mono">${rf}</td><td class="mono">${n.count}</td><td class="mono">${esc(n.last)} (${n.age}s)</td></tr>`;
   }).join('');
 
   $('nomadPages').innerHTML = (s.nomadnet_pages || []).length
@@ -1002,9 +1020,11 @@ async function loadHistory() {
   try {
     const r = await fetch('/api/history');
     const rows = await r.json();
-    $('histFeed').innerHTML = rows.map(x =>
-      `<div class="air-row"><b>${esc(x.ts)}</b> · [${esc(x.kind)}] <b>${esc(x.sender)}</b>: ${esc(x.text)} ${x.rssi !== null ? `(RSSI ${x.rssi} / SNR ${x.snr})` : ''}</div>`
-    ).join('') || '<div class="muted" style="padding:12px">—</div>';
+    $('histFeed').innerHTML = rows.map(x => {
+      const k = (x.kind || '').toLowerCase();
+      const nc = k.includes('mc') ? 'mc' : k.includes('mt') ? 'mt' : 'rns';
+      return `<div class="air-row net-${nc}"><b>${esc(x.ts)}</b> · <span class="net-tag ${nc}">${esc(x.kind)}</span> <b>${esc(x.sender)}</b>: ${esc(x.text)} ${x.rssi !== null ? `(RSSI ${x.rssi} / SNR ${x.snr})` : ''}</div>`;
+    }).join('') || '<div class="muted" style="padding:12px">—</div>';
   } catch (e) {}
 }
 
