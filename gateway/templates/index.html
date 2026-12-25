@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOEMA TriModem · RNS + Meshtastic + MeshCore</title>
+<style>
+  :root{
+    --bg:#070b14; --card:#0d1424; --card2:#0a101d; --border:rgba(56,189,248,.22);
+    --text:#e2e8f0; --muted:#94a3b8; --ui-size:13px;
+    --teal:#38bdf8; --green:#34d399; --amber:#fbbf24; --red:#f87171; --purple:#a78bfa;
+    --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:10px 16px;
+    background:radial-gradient(ellipse at top,rgba(56,189,248,.08),transparent 55%),var(--bg);
+    color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    font-size:var(--ui-size); line-height:1.4;
+  }
+  [hidden],.hidden{display:none!important}
+  .shell{max-width:1740px; margin:0 auto; display:flex; flex-direction:column; height:calc(100vh - 20px)}
+  .tab-page{flex:1; min-height:0; display:flex; flex-direction:column}
+  .hdr{
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;
+    padding:8px 14px; background:var(--card); border:1px solid var(--border);
+    border-radius:10px; margin-bottom:8px;
+  }
+  .brand-wrap{display:flex; align-items:center; gap:10px}
+  .brand{font-weight:700; font-size:14.5px; letter-spacing:.04em; color:var(--teal); font-family:var(--mono)}
+  .sub{font-size:11px; color:var(--muted); font-family:var(--mono)}
+  .pills{display:flex; gap:6px; flex-wrap:wrap; align-items:center}
+  .pill{
+    display:inline-flex; align-items:center; gap:5px;
+    padding:3px 9px; border-radius:999px; font-size:11px; font-family:var(--mono);
+    background:rgba(15,23,42,.85); border:1px solid rgba(148,163,184,.25); color:var(--text);
+  }
+  .pill::before{content:""; width:6px; height:6px; border-radius:50%; background:currentColor}
+  .pill.ok{border-color:rgba(52,211,153,.55); color:var(--green)}
+  .pill.err{border-color:rgba(248,113,113,.55); color:var(--red)}
+  .pill.warn{border-color:rgba(251,191,36,.55); color:var(--amber)}
+  .pill.info{border-color:rgba(56,189,248,.45); color:var(--teal)}
+  .btn,select,input{
+    font:inherit; color:var(--text); background:#0b1220;
+    border:1px solid rgba(56,189,248,.28); border-radius:7px;
+    padding:4px 10px; min-height:29px; outline:none;
+  }
+  .btn{cursor:pointer; font-weight:600; font-size:11.5px; font-family:var(--mono); transition:filter .15s,border-color .15s}
+  .btn:hover:not(:disabled){border-color:var(--teal); filter:brightness(1.15)}
+  .btn:disabled{opacity:.45; cursor:not-allowed}
+  .btn.primary{background:rgba(56,189,248,.16); border-color:var(--teal); color:var(--teal)}
+  .btn.active-green{background:rgba(52,211,153,.16); border-color:var(--green); color:var(--green)}
+  nav.tabs{
+    display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;
+    border-bottom:1px solid rgba(56,189,248,.15); padding-bottom:6px;
+  }
+  nav.tabs button{
+    background:transparent; border:1px solid transparent; color:var(--muted);
+    padding:5px 12px; border-radius:8px; cursor:pointer; font-weight:600; font-size:12px;
+    font-family:var(--mono); letter-spacing:.03em;
+  }
+  nav.tabs button:hover{color:var(--text); border-color:rgba(56,189,248,.25)}
+  nav.tabs button.active{background:rgba(56,189,248,.14); border-color:var(--teal); color:var(--teal)}
+
+  .metrics{
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin-bottom:8px;
+  }
+  .metric{
+    background:var(--card); border:1px solid var(--border); border-radius:8px;
+    padding:6px 12px; display:flex; align-items:center; justify-content:space-between;
+  }
+  .metric span{font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-family:var(--mono)}
+  .metric strong{font-size:16px; font-family:var(--mono); color:var(--teal)}
+  .metric.mt strong{color:var(--green)}
+  .metric.mc strong{color:var(--purple)}
+  .metric.tx strong{color:var(--amber)}
+
+  .grid2{display:grid; grid-template-columns:1.18fr 1fr; gap:10px}
+  #tab-dashboard>.grid2{grid-template-rows:minmax(0,1fr)}
+  #tab-dashboard>.grid2:first-child{flex:1.45; min-height:0}
+  .grid2.eq{grid-template-columns:1fr 1fr; margin-top:10px; flex:0.85; min-height:0}
+  .tab-page>.card{flex:1; min-height:0}
+  .card{
+    background:var(--card); border:1px solid var(--border); border-radius:10px;
+    padding:10px 12px; display:flex; flex-direction:column; min-width:0; min-height:0;
+  }
+  .card-hdr{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    margin-bottom:7px; flex-wrap:wrap;
+  }
+  .card-hdr h2{
+    margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.07em;
+    color:var(--teal); font-family:var(--mono);
+  }
+  .muted{color:var(--muted); font-size:11.5px}
+
+  .feed{flex:1; min-height:110px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding-right:4px}
+  #tab-chat .feed{flex:1; min-height:360px}
+  .feed.tall{flex:1; min-height:300px}
+  .bubble{
+    max-width:92%; width:fit-content; padding:6px 10px; border-radius:4px 9px 9px 4px;
+    background:var(--card2); border-left:3px solid var(--green); font-size:12px; overflow-wrap:anywhere;
+  }
+  .bubble.mc{border-left-color:var(--purple)}
+  .bubble.rns{border-left-color:var(--teal)}
+  .bubble.tx{margin-left:auto; border-left:none; border-right:3px solid var(--amber); border-radius:9px 4px 4px 9px; background:rgba(251,191,36,.06)}
+  .bubble .meta{display:flex; gap:8px; flex-wrap:wrap; font-size:10.5px; color:var(--muted); font-family:var(--mono); margin-bottom:2px}
+  .bubble .meta b{color:var(--text)}
+  .bubble.mt .meta b{color:var(--green)}
+  .bubble.mc .meta b{color:var(--purple)}
+  .bubble.tx .meta b{color:var(--amber)}
+
+  .compose{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:8px; border-top:1px solid rgba(56,189,248,.14)}
+  .compose input{flex:1; min-width:160px}
+  .send-meta{display:flex; justify-content:space-between; font-size:10.5px; color:var(--muted); margin-top:4px; font-family:var(--mono)}
+  #sendNotice{font-size:11.5px; color:var(--amber); margin-top:4px}
+  .receipts{margin-top:6px; display:flex; flex-direction:column; gap:3px; max-height:58px; overflow:auto}
+  .rcpt{
+    display:flex; justify-content:space-between; gap:8px; font-size:11px; font-family:var(--mono);
+    background:var(--card2); border:1px solid rgba(148,163,184,.18); border-radius:5px; padding:3px 8px;
+  }
+
+  .plot{display:flex; flex-direction:column; flex:1; min-height:0; margin-bottom:6px}
+  .plot-hdr{display:flex; justify-content:space-between; align-items:center; font-size:11.5px; font-family:var(--mono); margin-bottom:3px}
+  .legend{display:flex; gap:9px; font-size:10.5px}
+  .legend span{display:inline-flex; align-items:center; gap:4px}
+  .legend i{width:7px; height:7px; border-radius:50%; display:inline-block}
+  .trace{position:relative; flex:1; min-height:64px; background:var(--card2); border:1px solid rgba(56,189,248,.12); border-radius:7px}
+  .trace svg{position:absolute; inset:0; width:100%; height:100%}
+  .traffic{height:40px; display:flex; gap:4px; align-items:flex-end; padding:4px 4px 0; border-bottom:1px solid rgba(56,189,248,.16)}
+  .traffic>div{flex:1; height:100%; display:flex; align-items:flex-end; justify-content:center; gap:2px}
+  .traffic i{width:28%; border-radius:2px 2px 0 0; display:block}
+
+  .air-row{
+    padding:6px 9px; border-radius:6px; background:var(--card2);
+    border:1px solid rgba(148,163,184,.14); font-family:var(--mono); font-size:11.5px;
+  }
+  .hex{color:#64748b; word-break:break-all; margin-top:2px; font-size:11px}
+
+  table{width:100%; border-collapse:collapse; font-size:12.5px}
+  th,td{text-align:left; padding:8px 10px; border-bottom:1px solid rgba(56,189,248,.14)}
+  th{font-family:var(--mono); font-size:11px; text-transform:uppercase; color:var(--muted)}
+  td.mono{font-family:var(--mono); font-size:12px}
+
+  dialog#reviewDlg{
+    background:var(--card); color:var(--text); border:1px solid var(--teal);
+    border-radius:12px; padding:20px; width:min(440px,92vw);
+    box-shadow:0 20px 60px rgba(0,0,0,.75);
+  }
+  dialog#reviewDlg::backdrop{background:rgba(4,8,18,.8); backdrop-filter:blur(3px)}
+  .rev-text{background:var(--card2); border:1px solid var(--border); border-radius:8px; padding:12px; margin:12px 0; white-space:pre-wrap; overflow-wrap:anywhere}
+  .rev-actions{display:flex; justify-content:flex-end; gap:8px; margin-top:14px}
+
+  @media(max-width:1020px){
+    .shell{height:auto}
+    .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid2,.grid2.eq{grid-template-columns:1fr}
+    .feed{height:260px}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="hdr">
+    <div class="brand-wrap">
+      <div>
+        <div class="brand">NOEMA TriModem · Heltec V3</div>
+        <div class="sub"><span id="hdrFreqs">RNS 867.500 · Meshtastic 869.075 · MeshCore 868.825</span> · MT <span id="ourMtId">!—</span> · LXMF <span id="ourLxmfId">—</span></div>
+      </div>
+    </div>
+    <div class="pills">
+      <span class="pill" id="pUsb">USB: —</span>
+      <span class="pill info" id="pRns">RNS KISS: —</span>
+      <button class="btn active-green" id="btnSlotRns" type="button" title="Slot 0: 867.500">RNS</button>
+      <button class="btn active-green" id="btnSlotMt" type="button" title="Slot 1: 869.075">MT</button>
+      <button class="btn active-green" id="btnSlotMc" type="button" title="Slot 2: 868.825">MC</button>
+      <button class="btn" id="btnBridge" type="button">Bridge: OFF</button>
+      <button class="btn" id="btnSound" type="button" title="Sound notifications">🔔</button>
+      <span class="pill" id="pUptime">0s</span>
+      <button class="btn" id="btnLang" type="button">EN</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="navTabs">
+    <button data-tab="dashboard" class="active" data-i18n="tab_dash">Эфир и Чат</button>
+    <button data-tab="chat" data-i18n="tab_chat">Чат (на весь экран)</button>
+    <button data-tab="nodes" data-i18n="tab_nodes">Узлы</button>
+    <button data-tab="nomad" data-i18n="tab_nomad">NomadNet / RNS</button>
+    <button data-tab="history" data-i18n="tab_history">История (SQLite)</button>
+    <button data-tab="settings" data-i18n="tab_settings">Настройки</button>
+  </nav>
+
+  <div class="metrics">
+    <div class="metric"><span>Reticulum RX</span><strong id="mRns">0</strong></div>
+    <div class="metric mt"><span>Meshtastic RX</span><strong id="mMt">0</strong></div>
+    <div class="metric mc"><span>MeshCore RX</span><strong id="mMc">0</strong></div>
+    <div class="metric tx"><span data-i18n="m_tx">TX Отправлено</span><strong id="mTx">0</strong></div>
+    <div class="metric"><span data-i18n="m_nodes">Узлы</span><strong id="mNodes">0</strong></div>
+  </div>
+
+  <!-- TAB: DASHBOARD -->
+  <section id="tab-dashboard" class="tab-page">
+    <div class="grid2">
+      <!-- Chat + TX -->
+      <article class="card" id="chatCard">
+        <div class="card-hdr">
+          <h2 data-i18n="hdr_chat">Единый чат · RNS / Meshtastic & MeshCore</h2>
+          <div style="display:flex;gap:6px;align-items:center">
+            <select id="chatFilter">
+              <option value="" data-i18n="opt_all">Все сети</option>
+              <option value="RNS">Reticulum / LXMF</option>
+              <option value="MT">Meshtastic</option>
+              <option value="MC">MeshCore</option>
+            </select>
+            <button class="btn" id="btnExpandChat" type="button" title="На весь экран / Свернуть">⤢</button>
+          </div>
+        </div>
+        <div class="feed" id="chatFeed"></div>
+        <form class="compose" id="composeForm">
+          <select id="txDest" required>
+            <option value="MT">Meshtastic (869.075)</option>
+            <option value="MC">MeshCore (868.825)</option>
+            <option value="RNS">Reticulum / LXMF (867.500)</option>
+            <option value="both" data-i18n="opt_both">Обе сети (MT+MC)</option>
+          </select>
+          <input id="txText" maxlength="120" data-i18n-ph="ph_msg" placeholder="Сообщение в эфир (до 120 байт)..." required>
+          <button class="btn primary" id="btnReview" type="submit" data-i18n="btn_send">Отправить</button>
+          <div id="rnsTargetRow" class="hidden" style="flex:1 1 100%;display:flex;gap:7px;flex-wrap:wrap">
+            <select id="rnsPeerPick" style="max-width:230px"><option value="" data-i18n="opt_pick_peer">Выбрать узел RNS...</option></select>
+            <input id="rnsTo" style="flex:1;min-width:220px;font-family:var(--mono);font-size:12px" maxlength="36" data-i18n-ph="ph_rns_to" placeholder="LXMF-адрес получателя (32 hex)...">
+          </div>
+        </form>
+        <div class="send-meta">
+          <span id="byteCount">0 / 120 bytes</span>
+          <span id="txHint" data-i18n="tx_hint">Локальный TX через Heltec V3</span>
+        </div>
+        <div id="sendNotice"></div>
+        <div class="receipts" id="receiptsBox"></div>
+      </article>
+
+      <!-- Signal Telemetry + 60s Activity -->
+      <article class="card">
+        <div class="card-hdr">
+          <h2 data-i18n="hdr_sig">Сигнал (RSSI / SNR) и активность</h2>
+          <select id="sigWindow">
+            <option value="300" data-i18n="win_5m">5 минут</option>
+            <option value="60" data-i18n="win_1m">1 минута</option>
+          </select>
+        </div>
+        <div class="plot">
+          <div class="plot-hdr">
+            <span>RSSI (dBm)</span>
+            <div class="legend" id="rssiLegend"></div>
+          </div>
+          <div class="trace" id="rssiPlot"></div>
+        </div>
+        <div class="plot">
+          <div class="plot-hdr">
+            <span>SNR (dB)</span>
+            <div class="legend" id="snrLegend"></div>
+          </div>
+          <div class="trace" id="snrPlot"></div>
+        </div>
+        <div class="plot-hdr" style="margin-top:2px">
+          <span data-i18n="hdr_act">Активность за 60 сек</span>
+          <span class="muted">RNS · MT · MC</span>
+        </div>
+        <div class="traffic" id="trafficBars"></div>
+      </article>
+    </div>
+
+    <div class="grid2 eq">
+      <article class="card">
+        <div class="card-hdr">
+          <h2 data-i18n="hdr_air">Весь эфир (RNS / MT / MC)</h2>
+          <span class="muted">LIVE RX</span>
+        </div>
+        <div class="feed" id="airFeed"></div>
+      </article>
+      <article class="card">
+        <div class="card-hdr">
+          <h2 data-i18n="hdr_relay">Лог моста и системы</h2>
+          <span class="muted">MT ↔ MC</span>
+        </div>
+        <div class="feed" id="relayFeed"></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- TAB: FULL CHAT -->
+  <section id="tab-chat" class="tab-page hidden"></section>
+
+  <!-- TAB: NODES -->
+  <section id="tab-nodes" class="tab-page hidden">
+    <article class="card">
+      <div class="card-hdr">
+        <h2 data-i18n="hdr_nodes">Обнаруженные узлы</h2>
+        <input id="nodeSearch" data-i18n-ph="ph_filter" placeholder="Фильтр по имени или ID...">
+      </div>
+      <div style="overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_net">Сеть</th>
+              <th data-i18n="th_name">Имя / ID</th>
+              <th data-i18n="th_info">Позиция / Телеметрия</th>
+              <th>RSSI / SNR</th>
+              <th>RX</th>
+              <th data-i18n="th_last">Последний раз</th>
+            </tr>
+          </thead>
+          <tbody id="nodesBody"></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <!-- TAB: NOMADNET / RNS -->
+  <section id="tab-nomad" class="tab-page hidden">
+    <article class="card">
+      <div class="card-hdr">
+        <h2>Reticulum / NomadNet (Slot 0 · 867.500 MHz SF8 BW125)</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="pill info" id="nomadKissInfo">TCP KISS 127.0.0.1:7634</span>
+          <button class="btn primary" id="btnRnsAnnounce" type="button" data-i18n="btn_announce">Анонс LXMF</button>
+        </div>
+      </div>
+      <div class="air-row" style="margin-bottom:10px">
+        <span class="muted" data-i18n="lbl_our_lxmf">Наш LXMF-адрес:</span> <b id="nomadOurLxmf" style="color:var(--teal)">—</b>
+      </div>
+      <div id="nomadPages" class="feed tall"></div>
+    </article>
+  </section>
+
+  <!-- TAB: SETTINGS -->
+  <section id="tab-settings" class="tab-page hidden">
+    <div class="grid2">
+      <article class="card">
+        <div class="card-hdr"><h2 data-i18n="hdr_identity">Имя узла и каналы</h2></div>
+        <div class="air-row" style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="muted" data-i18n="lbl_node_name">Имя узла (RNS / MT / MC):</span>
+          <input id="inpNodeName" maxlength="24" style="width:170px" placeholder="NOEMA TriModem">
+          <input id="inpNodeShort" maxlength="4" style="width:70px;font-family:var(--mono);text-transform:uppercase" placeholder="NOEM">
+          <button class="btn primary" id="btnSaveName" type="button" data-i18n="btn_save_name">Сохранить и анонс</button>
+          <span id="nameStatus" class="muted"></span>
+        </div>
+        <div class="air-row" style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="muted" data-i18n="lbl_mt_psk">Meshtastic PSK (base64):</span>
+          <input id="inpMtPsk" style="width:180px;font-family:var(--mono)" placeholder="AQ==">
+          <span class="muted">Hash:</span>
+          <input id="inpMtHash" type="number" min="0" max="255" style="width:70px;font-family:var(--mono)" value="8">
+        </div>
+        <div class="air-row" style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="muted" data-i18n="lbl_mc_psk">MeshCore ключ (32 hex):</span>
+          <input id="inpMcPsk" maxlength="32" style="flex:1;min-width:210px;font-family:var(--mono)">
+        </div>
+        <div class="air-row" style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="muted" data-i18n="lbl_mc_tags">Хештег-каналы MeshCore (через запятую):</span>
+          <input id="inpMcTags" placeholder="#belgorod, #ru, #test" style="flex:1;min-width:210px;font-family:var(--mono)">
+          <button class="btn primary" id="btnSaveRadio" type="button" data-i18n="btn_save_keys">Применить ключи</button>
+          <span id="radioStatus" class="muted"></span>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-hdr"><h2 data-i18n="hdr_hw">Модем Heltec V3 и интерфейс</h2></div>
+        <div class="air-row" style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="muted" data-i18n="lbl_font">Размер шрифта:</span>
+          <select id="selFont">
+            <option value="12" data-i18n="opt_compact">Компактный (12px)</option>
+            <option value="13" data-i18n="opt_default">Стандартный (13px)</option>
+            <option value="15" data-i18n="opt_large">Крупный (15px)</option>
+          </select>
+          <button class="btn" id="btnUsbReconn" type="button" data-i18n="btn_reconn">Переподключить USB</button>
+          <a class="btn" href="/api/diagnostic" style="text-decoration:none;display:inline-flex;align-items:center" data-i18n="btn_diag">Диагностика JSON</a>
+        </div>
+        <div class="air-row" style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="muted" data-i18n="lbl_flash">Прошивка Heltec V3 (.bin):</span>
+          <input type="file" id="fwFile" accept=".bin" style="padding:3px">
+          <button class="btn primary" id="btnFlashFw" type="button" data-i18n="btn_flash">Прошить плату</button>
+          <span id="fwStatus" class="muted"></span>
+        </div>
+        <pre id="fwLog" class="air-row hidden" style="max-height:140px;overflow:auto;white-space:pre-wrap;color:var(--muted)"></pre>
+      </article>
+    </div>
+    <article class="card" style="margin-top:10px">
+      <div class="card-hdr">
+        <h2 data-i18n="hdr_rf">Частоты и радиопараметры (без перепрошивки)</h2>
+        <div style="display:flex;gap:6px;align-items:center">
+          <span id="rfSaveStatus" class="muted"></span>
+          <button class="btn" id="btnResetRf" type="button" data-i18n="btn_reset_rf">Сброс RU 868</button>
+          <button class="btn primary" id="btnSaveRf" type="button" data-i18n="btn_save_rf">Применить частоты</button>
+        </div>
+      </div>
+      <div style="overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_slot">Слот</th>
+              <th data-i18n="th_freq">Частота (MHz)</th>
+              <th>BW (kHz)</th>
+              <th>SF</th>
+              <th>CR (4/x)</th>
+              <th>Sync (hex)</th>
+              <th>TX (dBm)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono"><b>Reticulum (0)</b></td>
+              <td><input id="rfF0" type="number" step="0.001" min="400" max="930" style="width:105px;font-family:var(--mono)"></td>
+              <td><select id="rfB0"><option value="62.5">62.5</option><option value="125">125</option><option value="250">250</option><option value="500">500</option></select></td>
+              <td><input id="rfS0" type="number" min="6" max="12" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfC0" type="number" min="5" max="8" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfW0" maxlength="2" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfP0" type="number" min="2" max="22" style="width:65px;font-family:var(--mono)"></td>
+            </tr>
+            <tr>
+              <td class="mono"><b>Meshtastic (1)</b></td>
+              <td><input id="rfF1" type="number" step="0.001" min="400" max="930" style="width:105px;font-family:var(--mono)"></td>
+              <td><select id="rfB1"><option value="62.5">62.5</option><option value="125">125</option><option value="250">250</option><option value="500">500</option></select></td>
+              <td><input id="rfS1" type="number" min="6" max="12" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfC1" type="number" min="5" max="8" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfW1" maxlength="2" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfP1" type="number" min="2" max="22" style="width:65px;font-family:var(--mono)"></td>
+            </tr>
+            <tr>
+              <td class="mono"><b>MeshCore (2)</b></td>
+              <td><input id="rfF2" type="number" step="0.001" min="400" max="930" style="width:105px;font-family:var(--mono)"></td>
+              <td><select id="rfB2"><option value="62.5">62.5</option><option value="125">125</option><option value="250">250</option><option value="500">500</option></select></td>
+              <td><input id="rfS2" type="number" min="6" max="12" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfC2" type="number" min="5" max="8" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfW2" maxlength="2" style="width:65px;font-family:var(--mono)"></td>
+              <td><input id="rfP2" type="number" min="2" max="22" style="width:65px;font-family:var(--mono)"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <!-- TAB: HISTORY -->
+  <section id="tab-history" class="tab-page hidden">
+    <article class="card">
+      <div class="card-hdr">
+        <h2 data-i18n="hdr_hist">Архив сообщений (SQLite · последние 500)</h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="btnRefreshHist" type="button" data-i18n="btn_refresh">Обновить</button>
+          <a class="btn primary" href="/api/history.csv" style="text-decoration:none;display:inline-flex;align-items:center" data-i18n="btn_csv">Экспорт CSV</a>
+        </div>
+      </div>
+      <div class="feed tall" id="histFeed"></div>
+    </article>
+  </section>
+</div>
+
+<dialog id="reviewDlg">
+  <h3 style="margin:0 0 6px;color:var(--teal);font-family:var(--mono)" data-i18n="dlg_title">Подтверждение отправки</h3>
+  <div class="muted" id="dlgRoutes"></div>
+  <div class="rev-text" id="dlgText"></div>
+  <div class="rev-actions">
+    <button class="btn" id="dlgCancel" type="button" data-i18n="btn_cancel">Отмена</button>
+    <button class="btn primary" id="dlgConfirm" type="button" data-i18n="btn_confirm">Отправить в эфир</button>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const I18N = {
+  ru: {
+    tab_dash: 'Эфир и Чат', tab_chat: 'Чат (на весь экран)', tab_nodes: 'Узлы', tab_nomad: 'NomadNet / RNS', tab_history: 'История (SQLite)', tab_settings: 'Настройки',
+    hdr_identity: 'Имя узла и каналы', hdr_hw: 'Модем Heltec V3 и интерфейс',
+    lbl_mt_psk: 'Meshtastic PSK (base64):', lbl_mc_psk: 'MeshCore ключ (32 hex):', lbl_mc_tags: 'Хештег-каналы MeshCore (через запятую):', btn_save_keys: 'Применить ключи',
+    lbl_font: 'Размер шрифта:', opt_compact: 'Компактный (12px)', opt_default: 'Стандартный (13px)', opt_large: 'Крупный (15px)',
+    btn_reconn: 'Переподключить USB', btn_diag: 'Диагностика JSON',
+    hdr_rf: 'Частоты и радиопараметры (без перепрошивки)', btn_reset_rf: 'Сброс RU 868', btn_save_rf: 'Применить частоты',
+    th_slot: 'Слот', th_freq: 'Частота (MHz)',
+    m_tx: 'TX Отправлено', m_nodes: 'Узлы', hdr_chat: 'Единый чат · RNS / Meshtastic & MeshCore',
+    opt_all: 'Все сети', opt_both: 'Обе сети (MT+MC)', ph_msg: 'Сообщение в эфир (до 120 байт)...',
+    opt_pick_peer: 'Выбрать узел RNS...', ph_rns_to: 'LXMF-адрес получателя (32 hex)...',
+    btn_announce: 'Анонс LXMF', lbl_our_lxmf: 'Наш LXMF-адрес:',
+    lbl_node_name: 'Имя узла (RNS / MT / MC):', btn_save_name: 'Сохранить и анонс',
+    lbl_flash: 'Прошивка Heltec V3 (.bin):', btn_flash: 'Прошить плату',
+    btn_send: 'Отправить', tx_hint: 'Локальный TX через Heltec V3', hdr_sig: 'Сигнал (RSSI / SNR) и активность',
+    win_5m: '5 минут', win_1m: '1 минута', hdr_act: 'Активность за 60 сек',
+    hdr_air: 'Весь эфир (RNS / MT / MC)', hdr_relay: 'Лог моста и системы',
+    hdr_nodes: 'Обнаруженные узлы', ph_filter: 'Фильтр по имени или ID...',
+    th_net: 'Сеть', th_name: 'Имя / ID', th_info: 'Позиция / Телеметрия', th_last: 'Последний раз',
+    hdr_hist: 'Архив сообщений (SQLite · последние 500)', btn_refresh: 'Обновить', btn_csv: 'Экспорт CSV',
+    dlg_title: 'Подтверждение отправки', btn_cancel: 'Отмена', btn_confirm: 'Отправить в эфир',
+    empty_chat: 'Пока нет сообщений. Входящие пакеты и ваши отправки появятся здесь.',
+    empty_air: 'Ожидание пакетов в эфире...', empty_nomad: 'Страницы NomadNet (.mu) не найдены в /root/.nomadnetwork/storage/pages',
+  },
+  en: {
+    tab_dash: 'Air & Chat', tab_chat: 'Full Chat', tab_nodes: 'Nodes', tab_nomad: 'NomadNet / RNS', tab_history: 'History (SQLite)', tab_settings: 'Settings',
+    hdr_identity: 'Node Identity & Channels', hdr_hw: 'Heltec V3 Modem & UI',
+    lbl_mt_psk: 'Meshtastic PSK (base64):', lbl_mc_psk: 'MeshCore Key (32 hex):', lbl_mc_tags: 'MeshCore Hashtag Channels (comma-separated):', btn_save_keys: 'Apply Keys',
+    lbl_font: 'Font size:', opt_compact: 'Compact (12px)', opt_default: 'Default (13px)', opt_large: 'Large (15px)',
+    btn_reconn: 'Reconnect USB', btn_diag: 'Diagnostic JSON',
+    hdr_rf: 'Frequencies & RF Parameters (no reflash)', btn_reset_rf: 'Reset RU 868', btn_save_rf: 'Apply RF',
+    th_slot: 'Slot', th_freq: 'Freq (MHz)',
+    m_tx: 'TX Sent', m_nodes: 'Nodes', hdr_chat: 'Unified Chat · RNS / Meshtastic & MeshCore',
+    opt_all: 'All networks', opt_both: 'Both (MT+MC)', ph_msg: 'Broadcast message (max 120 bytes)...',
+    opt_pick_peer: 'Pick RNS peer...', ph_rns_to: 'Recipient LXMF address (32 hex)...',
+    btn_announce: 'LXMF Announce', lbl_our_lxmf: 'Our LXMF address:',
+    lbl_node_name: 'Node Name (RNS / MT / MC):', btn_save_name: 'Save & Announce',
+    lbl_flash: 'Heltec V3 Firmware (.bin):', btn_flash: 'Flash Board',
+    btn_send: 'Send', tx_hint: 'Local TX via Heltec V3', hdr_sig: 'Signal (RSSI / SNR) & Activity',
+    win_5m: '5 min', win_1m: '1 min', hdr_act: 'Activity (60s)',
+    hdr_air: 'Live Air (RNS / MT / MC)', hdr_relay: 'Bridge & System Log',
+    hdr_nodes: 'Observed Nodes', ph_filter: 'Filter by name or ID...',
+    th_net: 'Network', th_name: 'Name / ID', th_info: 'Position / Telemetry', th_last: 'Last seen',
+    hdr_hist: 'Message Archive (SQLite · last 500)', btn_refresh: 'Refresh', btn_csv: 'Export CSV',
+    dlg_title: 'Confirm Transmission', btn_cancel: 'Cancel', btn_confirm: 'Transmit',
+    empty_chat: 'No messages yet. Incoming packets and local sends will appear here.',
+    empty_air: 'Waiting for LoRa packets...', empty_nomad: 'No NomadNet (.mu) pages found in /root/.nomadnetwork/storage/pages',
+  }
+};
+let lang = localStorage.getItem('trimodemLang') || 'ru';
+let soundOn = localStorage.getItem('trimodemSound') === 'on';
+let audioCtx = null, lastRxTotal = null;
+let lastState = null, pendingTicket = null;
+
+function applyFont(sz) {
+  document.documentElement.style.setProperty('--ui-size', (sz || '13') + 'px');
+}
+$('selFont').value = localStorage.getItem('trimodemFont') || '13';
+applyFont($('selFont').value);
+$('selFont').onchange = () => {
+  localStorage.setItem('trimodemFont', $('selFont').value);
+  applyFont($('selFont').value);
+};
+
+function syncSoundBtn() {
+  $('btnSound').textContent = soundOn ? '🔔' : '🔕';
+  $('btnSound').className = 'btn ' + (soundOn ? 'active-green' : '');
+}
+syncSoundBtn();
+$('btnSound').onclick = async () => {
+  soundOn = !soundOn;
+  localStorage.setItem('trimodemSound', soundOn ? 'on' : 'off');
+  syncSoundBtn();
+  if (soundOn) {
+    try { audioCtx = audioCtx || new AudioContext(); await audioCtx.resume(); pingSound(); } catch (e) {}
+  }
+};
+function pingSound() {
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 740;
+    g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.17);
+  } catch (e) {}
+}
+
+function applyLang() {
+  const dict = I18N[lang] || I18N.ru;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.dataset.i18n;
+    if (dict[k]) el.textContent = dict[k];
+  });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => {
+    const k = el.dataset.i18nPh;
+    if (dict[k]) el.placeholder = dict[k];
+  });
+  $('btnLang').textContent = lang === 'ru' ? 'EN' : 'RU';
+}
+$('btnLang').onclick = () => {
+  lang = lang === 'ru' ? 'en' : 'ru';
+  localStorage.setItem('trimodemLang', lang);
+  applyLang();
+  if (lastState) render(lastState);
+};
+applyLang();
+
+function fmtUp(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return [h ? h + 'h' : '', m ? m + 'm' : '', sec + 's'].filter(Boolean).join(' ');
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+function switchTab(t) {
+  document.querySelectorAll('#navTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + t));
+  if (t === 'chat') {
+    $('tab-chat').append($('chatCard'));
+    $('btnExpandChat').textContent = '⤡';
+  } else if (t === 'dashboard') {
+    $('tab-dashboard').querySelector('.grid2').prepend($('chatCard'));
+    $('btnExpandChat').textContent = '⤢';
+  }
+  if (t === 'history') loadHistory();
+}
+document.querySelectorAll('#navTabs button').forEach(btn => {
+  btn.onclick = () => switchTab(btn.dataset.tab);
+});
+$('btnExpandChat').onclick = () => {
+  const isFull = !$('tab-chat').classList.contains('hidden');
+  switchTab(isFull ? 'dashboard' : 'chat');
+};
+
+$('txText').oninput = () => {
+  const len = new TextEncoder().encode($('txText').value).length;
+  $('byteCount').textContent = `${len} / 120 bytes`;
+};
+
+$('txDest').onchange = () => {
+  $('rnsTargetRow').classList.toggle('hidden', $('txDest').value !== 'RNS');
+};
+$('rnsPeerPick').onchange = () => {
+  if ($('rnsPeerPick').value) $('rnsTo').value = $('rnsPeerPick').value;
+};
+$('btnRnsAnnounce').onclick = async () => {
+  const r = await fetch('/api/rns/announce', {method: 'POST'});
+  const j = await r.json();
+  $('sendNotice').textContent = r.ok ? `LXMF Announce: ${j.addr}` : (j.error || 'Error');
+  poll();
+};
+
+$('composeForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('sendNotice').textContent = '';
+  const r = await fetch('/api/send/review', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({dest: $('txDest').value, text: $('txText').value, rns_to: $('rnsTo').value})
+  });
+  const j = await r.json();
+  if (!r.ok) { $('sendNotice').textContent = j.error || 'Error'; return; }
+  pendingTicket = j.ticket;
+  $('dlgRoutes').textContent = `Ref ${j.ref} · ${j.ports.join(' + ')}` + (j.rns_to ? ` → ${j.rns_to.slice(0,12)}...` : '');
+  $('dlgText').textContent = j.text;
+  $('reviewDlg').showModal();
+};
+
+$('dlgCancel').onclick = () => { pendingTicket = null; $('reviewDlg').close(); };
+$('dlgConfirm').onclick = async () => {
+  if (!pendingTicket) return;
+  const r = await fetch('/api/send/confirm', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ticket: pendingTicket})
+  });
+  const j = await r.json();
+  $('reviewDlg').close();
+  pendingTicket = null;
+  if (!r.ok) { $('sendNotice').textContent = j.error || 'TX failed'; return; }
+  $('txText').value = '';
+  $('byteCount').textContent = '0 / 120 bytes';
+  poll();
+};
+
+$('btnBridge').onclick = async () => {
+  const next = !(lastState && lastState.bridge_enabled);
+  await fetch('/api/bridge/toggle', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({enabled: next})
+  });
+  poll();
+};
+
+async function toggleSlot(key) {
+  const cur = (lastState && lastState.slot_mask) || {rns: true, mt: true, mc: true};
+  const next = {...cur, [key]: !cur[key]};
+  const r = await fetch('/api/slots', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(next)
+  });
+  if (r.ok) poll();
+}
+$('btnSlotRns').onclick = () => toggleSlot('rns');
+$('btnSlotMt').onclick = () => toggleSlot('mt');
+$('btnSlotMc').onclick = () => toggleSlot('mc');
+
+$('btnSaveName').onclick = async () => {
+  const name = $('inpNodeName').value.trim();
+  const short = $('inpNodeShort').value.trim();
+  if (!name) return;
+  const r = await fetch('/api/node/name', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({name, short})
+  });
+  const j = await r.json();
+  $('nameStatus').textContent = r.ok ? `OK (${j.name} [${j.short}])` : (j.error || 'ERR');
+  poll();
+};
+
+$('btnSaveRadio').onclick = async () => {
+  const r = await fetch('/api/radio/config', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      mt_psk_b64: $('inpMtPsk').value.trim(),
+      mt_chan_hash: Number($('inpMtHash').value),
+      mc_psk_hex: $('inpMcPsk').value.trim(),
+      mc_hashtags: $('inpMcTags').value.trim()
+    })
+  });
+  const j = await r.json();
+  $('radioStatus').textContent = r.ok ? 'OK' : (j.error || 'ERR');
+  poll();
+};
+
+$('btnUsbReconn').onclick = async () => {
+  await fetch('/api/usb/reconnect', {method: 'POST'});
+  poll();
+};
+
+let rfLoaded = false;
+$('btnSaveRf').onclick = async () => {
+  const slots = {};
+  for (const i of [0, 1, 2]) {
+    slots[String(i)] = {
+      freq_mhz: Number($('rfF' + i).value),
+      bw_khz: Number($('rfB' + i).value),
+      sf: Number($('rfS' + i).value),
+      cr: Number($('rfC' + i).value),
+      sync: $('rfW' + i).value.trim(),
+      power: Number($('rfP' + i).value)
+    };
+  }
+  const r = await fetch('/api/slots/rf', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({slots})
+  });
+  const j = await r.json();
+  $('rfSaveStatus').textContent = r.ok ? 'OK' : (j.error || 'ERR');
+  rfLoaded = false;
+  poll();
+};
+$('btnResetRf').onclick = async () => {
+  const r = await fetch('/api/slots/rf', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({reset: true})
+  });
+  $('rfSaveStatus').textContent = r.ok ? 'RU 868 OK' : 'ERR';
+  rfLoaded = false;
+  poll();
+};
+
+$('btnFlashFw').onclick = async () => {
+  const f = $('fwFile').files[0];
+  if (!f) { $('fwStatus').textContent = 'Select .bin'; return; }
+  $('btnFlashFw').disabled = true;
+  $('fwStatus').textContent = 'Flashing...';
+  $('fwLog').classList.remove('hidden');
+  $('fwLog').textContent = '';
+  const fd = new FormData();
+  fd.append('file', f);
+  try {
+    const r = await fetch('/api/firmware/flash', {method: 'POST', body: fd});
+    const j = await r.json();
+    $('fwStatus').textContent = j.ok ? 'OK!' : ('ERR: ' + (j.error || 'failed'));
+    $('fwLog').textContent = j.output || j.error || '';
+  } catch (e) {
+    $('fwStatus').textContent = 'ERR';
+    $('fwLog').textContent = String(e);
+  } finally {
+    $('btnFlashFw').disabled = false;
+    poll();
+  }
+};
+
+function svgEl(tag, attrs, txt) {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (txt !== undefined) n.textContent = txt;
+  return n;
+}
+
+function drawPlot(s, key, low, high) {
+  const host = $(key + 'Plot'), leg = $(key + 'Legend');
+  const w = host.clientWidth, h = host.clientHeight;
+  if (!w || !h) return;
+  const secs = Number($('sigWindow').value);
+  const nets = [['RNS', '#38bdf8'], ['MT', '#34d399'], ['MC', '#a78bfa']];
+  const allPts = nets.flatMap(([p]) => (s.signals[p] || []).filter(v => v.age <= secs && Number.isFinite(v[key])));
+  if (allPts.length) {
+    low = Math.min(low, Math.floor(Math.min(...allPts.map(v => v[key])) / 5) * 5);
+    high = Math.max(high, Math.ceil(Math.max(...allPts.map(v => v[key])) / 5) * 5);
+  }
+  const x = t => 34 + (w - 42) * (1 - t / secs);
+  const y = v => 10 + (h - 28) * (1 - (v - low) / Math.max(1, high - low));
+  const svg = svgEl('svg', {viewBox: `0 0 ${w} ${h}`});
+  for (let i = 0; i <= 4; i++) {
+    const px = x(secs * i / 4);
+    svg.append(svgEl('line', {x1: px, x2: px, y1: 8, y2: h - 18, stroke: 'rgba(148,163,184,0.14)', 'stroke-dasharray': '3 3'}));
+    svg.append(svgEl('text', {x: px, y: h - 5, fill: '#94a3b8', 'font-size': 9, 'font-family': 'monospace', 'text-anchor': i === 0 ? 'end' : i === 4 ? 'start' : 'middle'}, i ? `-${Math.round(secs * i / 4)}s` : 'now'));
+  }
+  for (let i = 0; i <= 2; i++) {
+    const val = low + (high - low) * i / 2;
+    svg.append(svgEl('line', {x1: 34, x2: w - 8, y1: y(val), y2: y(val), stroke: 'rgba(148,163,184,0.18)'}));
+    svg.append(svgEl('text', {x: 30, y: y(val) + 3, fill: '#94a3b8', 'font-size': 9, 'font-family': 'monospace', 'text-anchor': 'end'}, Math.round(val)));
+  }
+  leg.innerHTML = '';
+  for (const [p, col] of nets) {
+    const data = (s.signals[p] || []).filter(v => v.age <= secs && Number.isFinite(v[key]));
+    const latest = data.at(-1);
+    const sp = document.createElement('span');
+    sp.innerHTML = `<i style="background:${col}"></i>${p} ${latest ? latest[key] : '—'}`;
+    leg.append(sp);
+    if (!data.length) continue;
+    const d = data.map((v, j) => `${j === 0 ? 'M' : 'L'}${x(v.age).toFixed(1)} ${y(v[key]).toFixed(1)}`).join(' ');
+    svg.append(svgEl('path', {d, stroke: col, 'stroke-width': 1.8, fill: 'none'}));
+    data.forEach(v => {
+      svg.append(svgEl('circle', {cx: x(v.age), cy: y(v[key]), r: v === latest ? 3.5 : 2, fill: col}));
+    });
+  }
+  host.replaceChildren(svg);
+}
+
+function drawTraffic(s) {
+  const b = s.traffic || {RNS: [], MT: [], MC: []};
+  const max = Math.max(1, ...b.RNS, ...b.MT, ...b.MC);
+  const cols = [];
+  for (let i = 0; i < 12; i++) {
+    const r = b.RNS[i] || 0, m = b.MT[i] || 0, c = b.MC[i] || 0;
+    const hR = r ? Math.max(8, r / max * 100) : 0;
+    const hM = m ? Math.max(8, m / max * 100) : 0;
+    const hC = c ? Math.max(8, c / max * 100) : 0;
+    cols.push(`<div title="RNS:${r} MT:${m} MC:${c}"><i style="height:${hR}%;background:var(--teal)"></i><i style="height:${hM}%;background:var(--green)"></i><i style="height:${hC}%;background:var(--purple)"></i></div>`);
+  }
+  $('trafficBars').innerHTML = cols.join('');
+}
+
+function render(s) {
+  lastState = s;
+  const rxTotal = (s.stats.rns_rx || 0) + (s.stats.mt_rx || 0) + (s.stats.mc_rx || 0);
+  if (lastRxTotal !== null && rxTotal > lastRxTotal) pingSound();
+  lastRxTotal = rxTotal;
+  const dict = I18N[lang] || I18N.ru;
+  $('ourMtId').textContent = s.our_mt_id || '!—';
+  if (s.slots && s.slots[0] && s.slots[1] && s.slots[2]) {
+    $('hdrFreqs').textContent = `RNS ${s.slots[0].freq} · Meshtastic ${s.slots[1].freq} · MeshCore ${s.slots[2].freq}`;
+    if (!rfLoaded && document.activeElement?.id?.startsWith('rf') !== true) {
+      for (const i of [0, 1, 2]) {
+        const sl = s.slots[i];
+        $('rfF' + i).value = sl.freq_mhz;
+        $('rfB' + i).value = String(sl.bw_khz);
+        $('rfS' + i).value = sl.sf;
+        $('rfC' + i).value = sl.cr;
+        $('rfW' + i).value = Number(sl.sync).toString(16).toUpperCase().padStart(2, '0');
+        $('rfP' + i).value = sl.power;
+      }
+      rfLoaded = true;
+    }
+  }
+  if (document.activeElement !== $('inpNodeName') && !$('inpNodeName').value && s.node_name) $('inpNodeName').value = s.node_name;
+  if (document.activeElement !== $('inpNodeShort') && !$('inpNodeShort').value && s.node_short) $('inpNodeShort').value = s.node_short;
+  if (document.activeElement !== $('inpMtPsk') && !$('inpMtPsk').value && s.mt_psk_b64) $('inpMtPsk').value = s.mt_psk_b64;
+  if (document.activeElement !== $('inpMtHash') && s.mt_chan_hash !== undefined) $('inpMtHash').value = s.mt_chan_hash;
+  if (document.activeElement !== $('inpMcPsk') && !$('inpMcPsk').value && s.mc_psk_hex) $('inpMcPsk').value = s.mc_psk_hex;
+  if (document.activeElement !== $('inpMcTags') && !$('inpMcTags').value && s.mc_hashtags) $('inpMcTags').value = s.mc_hashtags;
+  $('ourLxmfId').textContent = s.our_lxmf_addr ? s.our_lxmf_addr.slice(0, 12) + '…' : '—';
+  $('nomadOurLxmf').textContent = s.our_lxmf_addr || (s.rns_ready ? '—' : 'initializing...');
+  const prevPick = $('rnsPeerPick').value;
+  const peers = s.lxmf_peers || [];
+  $('rnsPeerPick').innerHTML = `<option value="">${esc(dict.opt_pick_peer)}</option>` +
+    peers.map(p => `<option value="${esc(p.hash)}">${esc(p.name)} (${esc(p.hash.slice(0,8))})</option>`).join('');
+  if (prevPick) $('rnsPeerPick').value = prevPick;
+  $('pUsb').textContent = s.serial_connected ? `USB: ${s.serial_port}` : `USB: ERR`;
+  $('pUsb').className = 'pill ' + (s.serial_connected ? 'ok' : 'err');
+  $('pRns').textContent = `RNS KISS: ${s.tcp_kiss_clients} cl`;
+  $('pUptime').textContent = fmtUp(s.uptime || 0);
+  $('btnBridge').textContent = `Bridge: ${s.bridge_enabled ? 'ON' : 'OFF'}`;
+  $('btnBridge').className = 'btn ' + (s.bridge_enabled ? 'active-green' : '');
+  const sm = s.slot_mask || {rns: true, mt: true, mc: true};
+  $('btnSlotRns').className = 'btn ' + (sm.rns ? 'active-green' : '');
+  $('btnSlotMt').className = 'btn ' + (sm.mt ? 'active-green' : '');
+  $('btnSlotMc').className = 'btn ' + (sm.mc ? 'active-green' : '');
+
+  $('mRns').textContent = s.stats.rns_rx || 0;
+  $('mMt').textContent = s.stats.mt_rx || 0;
+  $('mMc').textContent = s.stats.mc_rx || 0;
+  $('mTx').textContent = (s.stats.mt_tx || 0) + (s.stats.mc_tx || 0) + (s.stats.rns_tx || 0);
+  $('mNodes').textContent = (s.nodes || []).length;
+
+  const cf = $('chatFilter').value;
+  const chatRows = (s.chat || []).filter(m => !cf || m.proto === cf);
+  const feed = $('chatFeed');
+  const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 45;
+  feed.innerHTML = chatRows.length
+    ? chatRows.map(m => {
+        const cls = `${m.proto.toLowerCase()} ${m.dir === 'TX' ? 'tx' : ''}`;
+        const rf = m.rssi !== null && m.rssi !== undefined ? `RSSI ${m.rssi} / SNR ${m.snr}` : esc(m.dir || 'RX');
+        return `<div class="bubble ${cls}"><div class="meta"><b>${esc(m.proto)} · ${esc(m.from)}</b><span>${esc(m.ts)}</span><span>${rf}</span></div><div>${esc(m.body)}</div></div>`;
+      }).join('')
+    : `<div class="muted" style="padding:12px">${dict.empty_chat}</div>`;
+  if (atBottom) feed.scrollTop = feed.scrollHeight;
+
+  $('receiptsBox').innerHTML = (s.receipts || []).slice(0, 5).map(r => {
+    const st = Object.entries(r.result).map(([k, v]) => `${k}:${v}`).join(' ');
+    return `<div class="rcpt"><span>${esc(r.time)} · ${esc(r.ref)} · ${esc(r.text.slice(0, 32))}</span><span>${esc(st)}</span></div>`;
+  }).join('');
+
+  $('airFeed').innerHTML = (s.air || []).length
+    ? s.air.map(a => `<div class="air-row"><div><b>${esc(a.ts)}</b> · ${esc(a.proto)} (${esc(a.freq)}) · ${a.len}B · RSSI ${a.rssi} / SNR ${a.snr}</div><div class="hex">${esc(a.hex)}</div></div>`).join('')
+    : `<div class="muted" style="padding:12px">${dict.empty_air}</div>`;
+
+  $('relayFeed').innerHTML = (s.relay || []).length
+    ? s.relay.map(r => `<div class="air-row"><b>${esc(r.ts)}</b> [${esc(r.kind)}] ${esc(r.text)}</div>`).join('')
+    : `<div class="muted" style="padding:12px">—</div>`;
+
+  const q = ($('nodeSearch').value || '').toLowerCase();
+  const nRows = (s.nodes || []).filter(n => !q || (n.name + ' ' + n.id + ' ' + n.net).toLowerCase().includes(q));
+  $('nodesBody').innerHTML = nRows.map(n => {
+    const info = [
+      n.lat !== null ? `📍 ${n.lat}, ${n.lon}` : '',
+      n.battery !== null ? `🔋 ${n.battery}%` : '',
+      n.voltage !== null ? `${n.voltage}V` : ''
+    ].filter(Boolean).join(' · ') || '—';
+    const rf = n.rssi !== null ? `${n.rssi} dBm / ${n.snr} dB` : '—';
+    return `<tr><td class="mono">${esc(n.net)}</td><td class="mono"><b>${esc(n.name)}</b> <span class="muted">${esc(n.short ? '['+n.short+']' : '')} ${n.name !== n.id ? esc(n.id) : ''}</span></td><td class="mono">${esc(info)}</td><td class="mono">${rf}</td><td class="mono">${n.count}</td><td class="mono">${esc(n.last)} (${n.age}s)</td></tr>`;
+  }).join('');
+
+  $('nomadPages').innerHTML = (s.nomadnet_pages || []).length
+    ? s.nomadnet_pages.map(p => `<div class="air-row"><b>${esc(p.name)}</b> (${p.size}B)<pre style="margin:6px 0 0;white-space:pre-wrap;color:var(--muted)">${esc(p.preview)}</pre></div>`).join('')
+    : `<div class="muted" style="padding:12px">${dict.empty_nomad}</div>`;
+
+  drawPlot(s, 'rssi', -120, -20);
+  drawPlot(s, 'snr', -20, 15);
+  drawTraffic(s);
+}
+
+async function loadHistory() {
+  try {
+    const r = await fetch('/api/history');
+    const rows = await r.json();
+    $('histFeed').innerHTML = rows.map(x =>
+      `<div class="air-row"><b>${esc(x.ts)}</b> · [${esc(x.kind)}] <b>${esc(x.sender)}</b>: ${esc(x.text)} ${x.rssi !== null ? `(RSSI ${x.rssi} / SNR ${x.snr})` : ''}</div>`
+    ).join('') || '<div class="muted" style="padding:12px">—</div>';
+  } catch (e) {}
+}
+
+$('btnRefreshHist').onclick = loadHistory;
+$('chatFilter').onchange = () => lastState && render(lastState);
+$('sigWindow').onchange = () => lastState && render(lastState);
+$('nodeSearch').oninput = () => lastState && render(lastState);
+
+async function poll() {
+  try {
+    const r = await fetch('/api/state');
+    if (r.ok) render(await r.json());
+  } catch (e) {}
+}
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>

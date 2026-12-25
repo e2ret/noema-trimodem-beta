@@ -1,0 +1,7 @@
+flask
+pyserial
+cryptography
+rns
+lxmf
+nomadnet
+esptool

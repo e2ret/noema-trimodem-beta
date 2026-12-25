@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.db
+.venv/
+firmware/.pio/
+Mesh-Nexus-USB-v0.6.0/
+gateway/trimodem_history.db
+gateway/trimodem_radio_cfg.json
+gateway/trimodem_slots.json
+gateway/trimodem_node.json
+gateway/trimodem_bridge.json
